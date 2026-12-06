@@ -2,6 +2,7 @@
 from dataclasses import dataclass, asdict
 from urllib.parse import quote_plus
 
+# Urutan kolom (juga dipakai sebagai header file CSV).
 FIELDS = ["id", "nama", "alamat", "kecamatan", "fasilitas", "daya_kw", "jumlah_port"]
 
 
