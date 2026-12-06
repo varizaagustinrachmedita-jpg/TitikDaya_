@@ -1,5 +1,9 @@
 """Modul antarmuka pengguna (GUI) berbasis Tkinter.
 
+Tema: soft (hijau sage & biru abu-abu lembut), komponen berbentuk lonjong (lihat widgets.py).
+Tata letak: sidebar menu di kiri; header, pencarian/filter, tabel, detail, dan
+status di kanan. Jendela otomatis disesuaikan dengan ukuran layar.
+
 Berisi dua class:
     FormLokasi    -> jendela dialog tambah/ubah data.
     AplikasiSPKLU -> jendela utama (menu, pencarian, filter, pengurutan, tabel, detail).
@@ -11,20 +15,27 @@ from tkinter import font as tkfont
 
 from .services import LokasiService
 from .validasi import KECAMATAN, validasi_lokasi, ValidasiError
+from .widgets import (HEADER, HEADER_HOVER, LATAR, MUDA, PILIH, PUTIH, SEKUNDER, SEKUNDER_HOVER,
+                      SIDEBAR, TEKS, TUA, UTAMA, UTAMA_HOVER, KotakLonjong, PanelBulat, TombolLonjong)
 
+# Judul kolom tabel: (nama_kolom, judul_header, lebar)
 KOLOM_TABEL = [
     ("id", "ID", 45),
-    ("nama", "Nama SPKLU", 230),
-    ("alamat", "Alamat", 240),
-    ("kecamatan", "Kecamatan", 150),
-    ("fasilitas", "Fasilitas", 260),
+    ("nama", "Nama SPKLU", 200),
+    ("alamat", "Alamat", 210),
+    ("kecamatan", "Kecamatan", 140),
+    ("fasilitas", "Fasilitas", 220),
     ("daya_kw", "Daya (kW)", 80),
     ("jumlah_port", "Port", 55),
 ]
 JUDUL = {k: j for k, j, _ in KOLOM_TABEL}
 
-
+# Font yang diinginkan (urut prioritas). Jika Poppins belum terpasang di komputer,
+# aplikasi otomatis memakai font cadangan agar tampilan tidak error.
 FONT_PILIHAN = ("Poppins", "Segoe UI", "Helvetica", "Arial")
+
+ARAH_NAIK = "Naik (A-Z)"
+ARAH_TURUN = "Turun (Z-A)"
 
 
 def pilih_font(root: tk.Tk) -> str:
@@ -40,19 +51,96 @@ def pilih_font(root: tk.Tk) -> str:
     return next((f for f in FONT_PILIHAN if f in terpasang), "TkDefaultFont")
 
 
+def sesuaikan_jendela(root: tk.Tk) -> None:
+    """Mengatur ukuran jendela agar selalu muat di layar, lalu memaksimalkannya.
+
+    Args:
+        root: jendela utama.
+    """
+    lebar_layar, tinggi_layar = root.winfo_screenwidth(), root.winfo_screenheight()
+    w, h = min(1280, lebar_layar - 40), min(740, tinggi_layar - 100)
+    root.geometry(f"{w}x{h}+{(lebar_layar - w) // 2}+10")
+    root.minsize(min(1000, w), min(560, h))
+    try:
+        root.state("zoomed")            # Windows / macOS
+    except tk.TclError:
+        try:
+            root.attributes("-zoomed", True)  # Linux
+        except tk.TclError:
+            pass
+
+
+def atur_gaya(root: tk.Tk, f: str) -> None:
+    """Mengatur tema ttk (warna & font) untuk Treeview, Combobox, dan Scrollbar.
+
+    Args:
+        root: jendela utama.
+        f: nama keluarga font.
+    """
+    gaya = ttk.Style(root)
+    gaya.theme_use("clam")
+    gaya.configure(".", font=(f, 10))
+    # Tabel: header biru tua, baris terpilih hijau
+    gaya.configure("Treeview", rowheight=30, font=(f, 10), background=PUTIH,
+                   fieldbackground=PUTIH, foreground=TEKS, borderwidth=0)
+    gaya.configure("Treeview.Heading", font=(f, 10, "bold"), background=HEADER,
+                   foreground=TUA, relief="flat", padding=(8, 7), borderwidth=0)
+    gaya.map("Treeview.Heading", background=[("active", HEADER_HOVER)])
+    gaya.map("Treeview", background=[("selected", PILIH)], foreground=[("selected", TUA)])
+    # Combobox yang dibungkus bingkai lonjong: tanpa garis tepi
+    gaya.configure("Lonjong.TCombobox", font=(f, 10), fieldbackground=PUTIH, background=PUTIH,
+                   foreground=TEKS, arrowcolor=TUA, bordercolor=PUTIH, lightcolor=PUTIH,
+                   darkcolor=PUTIH, borderwidth=0, padding=2)
+    gaya.map("Lonjong.TCombobox", fieldbackground=[("readonly", PUTIH)],
+             selectbackground=[("readonly", PUTIH)], selectforeground=[("readonly", TEKS)],
+             foreground=[("readonly", TEKS)])
+    gaya.configure("Vertical.TScrollbar", background=UTAMA, troughcolor=MUDA,
+                   bordercolor=PUTIH, arrowcolor=PUTIH, relief="flat", borderwidth=0)
+    gaya.map("Vertical.TScrollbar", background=[("active", UTAMA_HOVER)])
+    root.option_add("*TCombobox*Listbox.font", (f, 10))
+    root.option_add("*TCombobox*Listbox.selectBackground", PILIH)
+
+
+def buat_entry(parent, var: tk.StringVar, f: str, lebar: int) -> KotakLonjong:
+    """Membuat kolom isian teks berbentuk lonjong.
+
+    Returns:
+        KotakLonjong: bingkai; widget Entry tersedia di atribut `.entry`.
+    """
+    kotak = KotakLonjong(parent, lebar=lebar, latar=PUTIH)
+    kotak.entry = kotak.pasang(tk.Entry(kotak, textvariable=var, bd=0, relief="flat", bg=PUTIH,
+                                        fg=TEKS, font=(f, 10), insertbackground=TUA,
+                                        highlightthickness=0))
+    return kotak
+
+
+def buat_combo(parent, var: tk.StringVar, nilai: list, lebar: int) -> KotakLonjong:
+    """Membuat dropdown (readonly) berbentuk lonjong.
+
+    Returns:
+        KotakLonjong: bingkai; widget Combobox tersedia di atribut `.combo`.
+    """
+    kotak = KotakLonjong(parent, lebar=lebar, latar=PUTIH)
+    kotak.combo = kotak.pasang(ttk.Combobox(kotak, textvariable=var, values=nilai,
+                                            state="readonly", style="Lonjong.TCombobox"))
+    return kotak
+
+
 class FormLokasi(tk.Toplevel):
     """Dialog modal untuk menambah atau mengubah satu lokasi.
 
     Args:
         parent: jendela induk.
         judul: judul dialog.
+        font: nama keluarga font.
         awal: dict nilai awal (untuk mode ubah), atau None.
     Attributes:
         hasil: dict data tervalidasi bila user menekan Simpan, selain itu None.
     """
 
-    def __init__(self, parent, judul: str, awal: dict | None = None):
-        super().__init__(parent)
+    def __init__(self, parent, judul: str, font: str, awal: dict | None = None):
+        """Membangun dialog: judul, 6 isian lonjong, serta tombol Simpan dan Batal."""
+        super().__init__(parent, bg=LATAR)
         self.title(judul)
         self.resizable(False, False)
         self.hasil = None
@@ -60,29 +148,34 @@ class FormLokasi(tk.Toplevel):
         self.vars = {}
         isian = [("nama", "Nama SPKLU"), ("alamat", "Alamat"), ("kecamatan", "Kecamatan"),
                  ("fasilitas", "Fasilitas (pisah ;)"), ("daya_kw", "Daya (kW)"), ("jumlah_port", "Jumlah Port")]
-        frame = ttk.Frame(self, padding=15)
-        frame.pack()
-        for baris, (kunci, label) in enumerate(isian):
-            ttk.Label(frame, text=label).grid(row=baris, column=0, sticky="w", pady=4, padx=(0, 10))
+
+        panel = PanelBulat(self, warna=PUTIH, latar=LATAR, lebar=520, pad=20)
+        panel.pack(padx=16, pady=16)
+        isi = panel.isi
+        tk.Label(isi, text=judul, bg=PUTIH, fg=TUA, font=(font, 14, "bold")).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        for baris, (kunci, label) in enumerate(isian, start=1):
+            tk.Label(isi, text=label, bg=PUTIH, fg=TEKS, font=(font, 10, "bold")).grid(
+                row=baris, column=0, sticky="w", pady=5, padx=(0, 14))
             var = tk.StringVar(value=str(awal.get(kunci, "")))
             self.vars[kunci] = var
-            if kunci == "kecamatan":
-                widget = ttk.Combobox(frame, textvariable=var, values=KECAMATAN, state="readonly", width=33)
-            else:
-                widget = ttk.Entry(frame, textvariable=var, width=36)
-            widget.grid(row=baris, column=1, pady=4)
-        tombol = ttk.Frame(frame)
-        tombol.grid(row=len(isian), column=0, columnspan=2, pady=(12, 0))
-        ttk.Button(tombol, text="Simpan", command=self._simpan).pack(side="left", padx=5)
-        ttk.Button(tombol, text="Batal", command=self.destroy).pack(side="left", padx=5)
+            kotak = (buat_combo(isi, var, KECAMATAN, 300) if kunci == "kecamatan"
+                     else buat_entry(isi, var, font, 300))
+            kotak.grid(row=baris, column=1, pady=5)
+        tombol = tk.Frame(isi, bg=PUTIH)
+        tombol.grid(row=len(isian) + 1, column=0, columnspan=2, pady=(16, 0))
+        f = (font, 10, "bold")
+        TombolLonjong(tombol, "Simpan", self._simpan, f, UTAMA, UTAMA_HOVER, lebar=120).pack(side="left", padx=6)
+        TombolLonjong(tombol, "Batal", self.destroy, f, SEKUNDER, SEKUNDER_HOVER, lebar=120).pack(side="left", padx=6)
+        panel.sesuaikan(lebar=True)   # ukuran panel mengikuti isi (sekali hitung)
         self.transient(parent)
-        self.grab_set()  
+        self.grab_set()  # modal: fokus di dialog sampai ditutup
 
     def _simpan(self):
         """Validasi input; bila gagal tampilkan pesan, bila lolos simpan ke self.hasil."""
         try:
             self.hasil = validasi_lokasi(**{k: v.get() for k, v in self.vars.items()})
-        except ValidasiError as err:  
+        except ValidasiError as err:  # error input ditangani agar UI tidak crash
             messagebox.showerror("Input tidak valid", str(err), parent=self)
             return
         self.destroy()
@@ -97,40 +190,56 @@ class AplikasiSPKLU:
     """
 
     def __init__(self, root: tk.Tk, service: LokasiService):
+        """Menyiapkan state (kolom urut, arah, font), membangun UI, lalu mengisi tabel."""
         self.root = root
         self.service = service
-        self.kolom_urut = "id"      
-        self.menurun = False        
-        self.font = pilih_font(root) 
+        self.kolom_urut = "id"      # kolom pengurutan aktif
+        self.menurun = False        # arah pengurutan
+        self.font = pilih_font(root)  # Poppins bila terpasang
         self._bangun_ui()
         self._tampilkan()
-        
+        # Tampilkan peringatan (mis. file hilang/rusak) setelah jendela siap
         if self.service.storage and self.service.storage.peringatan:
             self.root.after(300, lambda: messagebox.showwarning(
                 "Info Data", "\n".join(self.service.storage.peringatan)))
 
-   
+    # ------------------------------------------------------------ membangun UI
     def _bangun_ui(self):
-        """Membuat seluruh widget: menu, header, toolbar, tabel, detail, tombol, status."""
-        self.root.title("Smart Mobility - Lokasi SPKLU Bandar Lampung")
-        self.root.geometry("1280x720")
-        self.root.minsize(900, 520)
-        gaya = ttk.Style()
-        gaya.theme_use("clam")
-        f = self.font
-        gaya.configure(".", font=(f, 10))                              # font dasar semua widget
-        gaya.configure("Treeview", rowheight=30, font=(f, 10))         # isi tabel
-        gaya.configure("Treeview.Heading", font=(f, 10, "bold"))       # header kolom TEBAL
-        gaya.configure("Judul.TLabel", font=(f, 17, "bold"), foreground="#0b6e4f")  # judul TEBAL
-        gaya.configure("Sub.TLabel", font=(f, 10))
-        gaya.configure("Nama.TLabel", font=(f, 12, "bold"), foreground="#0b6e4f")    # nama lokasi TEBAL
-        gaya.configure("TLabelframe.Label", font=(f, 10, "bold"))      # judul kotak (Cari, Detail) TEBAL
-        gaya.configure("TButton", font=(f, 10, "bold"), padding=5)     # tombol TEBAL
-        gaya.configure("TEntry", font=(f, 10))
-        gaya.configure("TCombobox", font=(f, 10))
-        self.root.option_add("*TCombobox*Listbox.font", (f, 10))       # daftar dropdown
+        """Menyusun jendela: sidebar kiri + area utama kanan.
 
-       
+        Urutan pack di area utama penting: bagian bawah (status, detail) dipasang
+        sebelum tabel agar tidak pernah terdorong keluar layar.
+        """
+        self.root.title("Smart Mobility - Lokasi SPKLU Bandar Lampung")
+        self.root.configure(bg=LATAR)
+        sesuaikan_jendela(self.root)
+        atur_gaya(self.root, self.font)
+        self._bangun_menu()
+
+        self.sidebar = PanelBulat(self.root, warna=SIDEBAR, latar=LATAR, radius=28, pad=16)
+        self.sidebar.pack(side="left", fill="y", padx=(12, 6), pady=12)
+        utama = tk.Frame(self.root, bg=LATAR)
+        utama.pack(side="left", fill="both", expand=True, padx=(6, 12), pady=12)
+
+        self._bangun_sidebar()
+        self._bangun_header(utama)
+        self._bangun_filter(utama)
+        self._bangun_status(utama)
+        self._bangun_detail(utama)
+        self._bangun_tabel(utama)
+
+        # Tinggi/lebar panel mengikuti isinya (sekali hitung, diulang setelah jendela tampil)
+        self._sesuaikan_panel()
+        self.root.after(250, self._sesuaikan_panel)
+
+    def _sesuaikan_panel(self):
+        """Mengatur ukuran panel yang tingginya mengikuti isi."""
+        self.sidebar.sesuaikan(tinggi=False, lebar=True)
+        for panel in (self.panel_header, self.panel_filter, self.panel_detail, self.panel_status):
+            panel.sesuaikan()
+
+    def _bangun_menu(self):
+        """Menu bar (navigasi menu): Data dan Lihat."""
         menubar = tk.Menu(self.root)
         m_data = tk.Menu(menubar, tearoff=0, font=(self.font, 10))
         m_data.add_command(label="Tambah Lokasi", command=self.tambah)
@@ -145,86 +254,126 @@ class AplikasiSPKLU:
         menubar.add_cascade(label="Lihat", menu=m_lihat)
         self.root.config(menu=menubar)
 
-        # Header
-        head = ttk.Frame(self.root, padding=(12, 10, 12, 0))
-        head.pack(fill="x")
-        ttk.Label(head, text="⚡ Sistem Informasi Lokasi Pengisian Daya Kendaraan Listrik",
-                  style="Judul.TLabel").pack(anchor="w")
-        ttk.Label(head, text="Smart City - Pilar Smart Mobility | Kota Bandar Lampung",
-                  style="Sub.TLabel").pack(anchor="w")
+    def _bangun_sidebar(self):
+        """Sidebar biru tua berisi tombol-tombol aksi (menu utama)."""
+        f, isi = (self.font, 10, "bold"), self.sidebar.isi
+        tk.Label(isi, text="⚡ SPKLU", bg=SIDEBAR, fg=TUA,
+                 font=(self.font, 16, "bold")).pack(anchor="w")
+        tk.Label(isi, text="Bandar Lampung", bg=SIDEBAR, fg=SEKUNDER_HOVER,
+                 font=(self.font, 9)).pack(anchor="w", pady=(0, 14))
+        tk.Label(isi, text="MENU", bg=SIDEBAR, fg=SEKUNDER_HOVER,
+                 font=(self.font, 9, "bold")).pack(anchor="w", pady=(0, 6))
+        for teks, cmd, warna, hover in [
+                ("+ Tambah Lokasi", self.tambah, UTAMA, UTAMA_HOVER),
+                ("Ubah Lokasi", self.ubah, SEKUNDER, SEKUNDER_HOVER),
+                ("Hapus Lokasi", self.hapus, SEKUNDER, SEKUNDER_HOVER),
+                ("Google Maps", self.buka_maps, UTAMA, UTAMA_HOVER),
+                ("Reset Filter", self.reset, SEKUNDER, SEKUNDER_HOVER)]:
+            TombolLonjong(isi, teks, cmd, f, warna, hover, lebar=180, latar=SIDEBAR).pack(pady=4)
+        # Tombol keluar di dasar sidebar
+        TombolLonjong(isi, "Keluar", self.keluar, f, PUTIH, MUDA, fg=TUA, lebar=180,
+                      latar=SIDEBAR).pack(side="bottom", pady=(4, 0))
 
-        # Toolbar: pencarian, filter, pengurutan
-        bar = ttk.LabelFrame(self.root, text="Cari, Filter & Urutkan", padding=8)
-        bar.pack(fill="x", padx=12, pady=8)
-        ttk.Label(bar, text="Cari (nama/kecamatan):").grid(row=0, column=0, padx=4)
+    def _bangun_header(self, induk):
+        """Banner judul berwarna hijau dengan teks putih."""
+        self.panel_header = PanelBulat(induk, warna=UTAMA, latar=LATAR, radius=28, pad=14)
+        self.panel_header.pack(fill="x", pady=(0, 8))
+        tk.Label(self.panel_header.isi, text="Sistem Informasi Lokasi Pengisian Daya Kendaraan Listrik",
+                 bg=UTAMA, fg=PUTIH, font=(self.font, 15, "bold")).pack(anchor="w")
+        tk.Label(self.panel_header.isi, text="Smart City - Pilar Smart Mobility  |  Kota Bandar Lampung",
+                 bg=UTAMA, fg=PUTIH, font=(self.font, 10)).pack(anchor="w")
+
+    def _bangun_filter(self, induk):
+        """Panel pencarian, filter kecamatan/daya, dan pengurutan (2 baris, hemat tinggi)."""
+        f = self.font
+        self.panel_filter = PanelBulat(induk, radius=26, pad=12, latar=LATAR)
+        self.panel_filter.pack(fill="x", pady=(0, 8))
+        bar = self.panel_filter.isi
+
+        def label(teks, baris, kolom):
+            """Label kecil bertulisan tebal di dalam panel filter."""
+            tk.Label(bar, text=teks, bg=PUTIH, fg=TUA, font=(f, 10, "bold")).grid(
+                row=baris, column=kolom, padx=(0, 6), sticky="e")
+
+        # Baris 1: pencarian, kecamatan, daya
+        label("Cari:", 0, 0)
         self.var_cari = tk.StringVar()
-        entry = ttk.Entry(bar, textvariable=self.var_cari, width=28)
-        entry.grid(row=0, column=1, padx=4)
-        entry.bind("<KeyRelease>", lambda e: self._tampilkan())  # cari langsung saat mengetik
-        entry.bind("<Return>", self._cari_enter)  # tekan Enter -> munculkan pop up bila tidak ditemukan
-        ttk.Label(bar, text="Kecamatan:").grid(row=0, column=2, padx=(14, 4))
+        kotak = buat_entry(bar, self.var_cari, f, 230)
+        kotak.grid(row=0, column=1, padx=(0, 14), pady=3)
+        kotak.entry.bind("<KeyRelease>", lambda e: self._tampilkan())  # cari langsung saat mengetik
+        kotak.entry.bind("<Return>", self._cari_enter)  # Enter -> pop up bila tidak ditemukan
+
+        label("Kecamatan:", 0, 2)
         self.var_kec = tk.StringVar(value="Semua")
-        cb_kec = ttk.Combobox(bar, textvariable=self.var_kec, values=["Semua"] + KECAMATAN,
-                              state="readonly", width=20)
-        cb_kec.grid(row=0, column=3, padx=4)
-        cb_kec.bind("<<ComboboxSelected>>", lambda e: self._tampilkan())
-        ttk.Label(bar, text="Daya min:").grid(row=0, column=4, padx=(14, 4))
+        kotak = buat_combo(bar, self.var_kec, ["Semua"] + KECAMATAN, 210)
+        kotak.grid(row=0, column=3, padx=(0, 14), pady=3)
+        kotak.combo.bind("<<ComboboxSelected>>", lambda e: self._tampilkan())
+
+        label("Daya min:", 0, 4)
         self.var_daya = tk.StringVar(value="Semua")
-        cb_daya = ttk.Combobox(bar, textvariable=self.var_daya, values=["Semua", "22", "25", "50"],
-                               state="readonly", width=7)
-        cb_daya.grid(row=0, column=5, padx=4)
-        cb_daya.bind("<<ComboboxSelected>>", lambda e: self._tampilkan())
+        kotak = buat_combo(bar, self.var_daya, ["Semua", "22", "25", "50"], 110)
+        kotak.grid(row=0, column=5, pady=3)
+        kotak.combo.bind("<<ComboboxSelected>>", lambda e: self._tampilkan())
 
-        ttk.Label(bar, text="Urutkan:").grid(row=1, column=0, padx=4, pady=(8, 0))
+        # Baris 2: pengurutan
+        label("Urutkan:", 1, 0)
         self.var_urut = tk.StringVar(value=JUDUL["id"])
-        cb_urut = ttk.Combobox(bar, textvariable=self.var_urut, values=list(JUDUL.values()),
-                               state="readonly", width=26)
-        cb_urut.grid(row=1, column=1, padx=4, pady=(8, 0))
-        cb_urut.bind("<<ComboboxSelected>>", self._ganti_urutan)
-        self.var_arah = tk.StringVar(value="Naik (A-Z / kecil-besar)")
-        cb_arah = ttk.Combobox(bar, textvariable=self.var_arah, state="readonly", width=22,
-                               values=["Naik (A-Z / kecil-besar)", "Turun (Z-A / besar-kecil)"])
-        cb_arah.grid(row=1, column=3, columnspan=2, padx=4, pady=(8, 0), sticky="w")
-        cb_arah.bind("<<ComboboxSelected>>", self._ganti_urutan)
-        ttk.Button(bar, text="Reset", command=self.reset).grid(row=1, column=5, pady=(8, 0))
+        kotak = buat_combo(bar, self.var_urut, list(JUDUL.values()), 230)
+        kotak.grid(row=1, column=1, padx=(0, 14), pady=3)
+        kotak.combo.bind("<<ComboboxSelected>>", self._ganti_urutan)
 
-        # Tabel data (Treeview)
-        tengah = ttk.Frame(self.root)
-        tengah.pack(fill="both", expand=True, padx=12)
-        self.tabel = ttk.Treeview(tengah, columns=[k for k, _, _ in KOLOM_TABEL],
+        label("Arah:", 1, 2)
+        self.var_arah = tk.StringVar(value=ARAH_NAIK)
+        kotak = buat_combo(bar, self.var_arah, [ARAH_NAIK, ARAH_TURUN], 210)
+        kotak.grid(row=1, column=3, padx=(0, 14), pady=3)
+        kotak.combo.bind("<<ComboboxSelected>>", self._ganti_urutan)
+
+    def _bangun_status(self, induk):
+        """Status bar biru berisi ringkasan agregat data (dipasang di dasar)."""
+        self.panel_status = PanelBulat(induk, warna=HEADER, latar=LATAR, radius=22, pad=8)
+        self.panel_status.pack(fill="x", side="bottom", pady=(8, 0))
+        self.var_status = tk.StringVar()
+        tk.Label(self.panel_status.isi, textvariable=self.var_status, bg=HEADER, fg=TUA,
+                 font=(self.font, 10), anchor="w").pack(fill="x", padx=8)
+
+    def _bangun_detail(self, induk):
+        """Panel detail lokasi terpilih (latar hijau muda), tinggi tetap 4 baris."""
+        f = self.font
+        self.panel_detail = PanelBulat(induk, warna=MUDA, latar=LATAR, radius=26, pad=12)
+        self.panel_detail.pack(fill="x", side="bottom", pady=(8, 0))
+        isi = self.panel_detail.isi
+        self.var_nama = tk.StringVar(value="Detail Lokasi")  # nama lokasi: tebal berwarna hijau
+        self.var_detail = tk.StringVar()
+        tk.Label(isi, textvariable=self.var_nama, bg=MUDA, fg=TUA,
+                 font=(f, 12, "bold")).pack(anchor="w")
+        tk.Label(isi, textvariable=self.var_detail, bg=MUDA, fg=TEKS, font=(f, 10),
+                 justify="left", anchor="w").pack(anchor="w")
+        # Tautan Google Maps (bisa diklik)
+        self.var_link = tk.StringVar()
+        link = tk.Label(isi, textvariable=self.var_link, bg=MUDA, fg=SEKUNDER_HOVER,
+                        font=(f, 9, "underline"), cursor="hand2", anchor="w")
+        link.pack(anchor="w")
+        link.bind("<Button-1>", lambda e: self.buka_maps())
+        self._isi_detail_kosong()
+
+    def _bangun_tabel(self, induk):
+        """Panel putih berisi tabel data (Treeview) + scrollbar; mengisi sisa ruang."""
+        panel = PanelBulat(induk, radius=26, pad=10, latar=LATAR)
+        panel.pack(fill="both", expand=True)
+        self.tabel = ttk.Treeview(panel.isi, columns=[k for k, _, _ in KOLOM_TABEL],
                                   show="headings", selectmode="browse")
         for kunci, judul, lebar in KOLOM_TABEL:
             # Klik header = urutkan berdasarkan kolom tsb (klik lagi = balik arah)
             self.tabel.heading(kunci, text=judul, command=lambda k=kunci: self._klik_header(k))
-            self.tabel.column(kunci, width=lebar, anchor="center" if kunci in ("id", "daya_kw", "jumlah_port") else "w")
-        scroll = ttk.Scrollbar(tengah, orient="vertical", command=self.tabel.yview)
+            self.tabel.column(kunci, width=lebar, minwidth=40, stretch=True,
+                              anchor="center" if kunci in ("id", "daya_kw", "jumlah_port") else "w")
+        scroll = ttk.Scrollbar(panel.isi, orient="vertical", command=self.tabel.yview)
         self.tabel.configure(yscrollcommand=scroll.set)
-        self.tabel.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
-        self.tabel.tag_configure("genap", background="#eef7f2")
+        self.tabel.pack(side="left", fill="both", expand=True)
+        self.tabel.tag_configure("genap", background=MUDA)
         self.tabel.bind("<<TreeviewSelect>>", lambda e: self._tampil_detail())
         self.tabel.bind("<Double-1>", lambda e: self.buka_maps())
-
-        # Panel detail lokasi terpilih
-        self.var_detail = tk.StringVar(value="Pilih satu lokasi pada tabel untuk melihat detail.")
-        detail = ttk.LabelFrame(self.root, text="Detail Lokasi", padding=8)
-        detail.pack(fill="x", padx=12, pady=8)
-        self.var_nama = tk.StringVar()  # nama lokasi dibuat tebal (style Nama.TLabel)
-        ttk.Label(detail, textvariable=self.var_nama, style="Nama.TLabel").pack(anchor="w")
-        ttk.Label(detail, textvariable=self.var_detail, justify="left", wraplength=1180).pack(anchor="w")
-
-        # Tombol aksi
-        aksi = ttk.Frame(self.root, padding=(12, 0, 12, 6))
-        aksi.pack(fill="x")
-        for teks, cmd in [("➕ Tambah", self.tambah), ("✏️ Ubah", self.ubah), ("🗑️ Hapus", self.hapus),
-                          ("🗺️ Buka Google Maps", self.buka_maps)]:
-            ttk.Button(aksi, text=teks, command=cmd).pack(side="left", padx=4)
-        ttk.Button(aksi, text="Keluar", command=self.keluar).pack(side="right", padx=4)
-
-        # Status bar (agregat data)
-        self.var_status = tk.StringVar()
-        ttk.Label(self.root, textvariable=self.var_status, relief="sunken", anchor="w",
-                  padding=4).pack(fill="x", side="bottom")
 
     # --------------------------------------------------------------- tampilan
     def _tampilkan(self):
@@ -242,8 +391,8 @@ class AplikasiSPKLU:
             tanda = (" ▼" if self.menurun else " ▲") if kunci == self.kolom_urut else ""
             self.tabel.heading(kunci, text=judul + tanda)
         total = self.service.hitung_total("daya_kw", "jumlah_port", data=data)
-        self.var_status.set(f"Menampilkan {len(data)} dari {len(self.service.semua)} lokasi  |  "
-                            f"Total daya: {total['daya_kw']} kW  |  Total port: {total['jumlah_port']}")
+        self.var_status.set(f"Menampilkan {len(data)} dari {len(self.service.semua)} lokasi   |   "
+                            f"Total daya: {total['daya_kw']} kW   |   Total port: {total['jumlah_port']}")
         self._tampil_detail()
 
     def _cari_enter(self, _event=None):
@@ -255,17 +404,24 @@ class AplikasiSPKLU:
         if not self.tabel.get_children():
             messagebox.showinfo("Hasil Pencarian", "Lokasi tidak ditemukan")
 
+    def _isi_detail_kosong(self):
+        """Mengisi panel detail dengan teks petunjuk (jumlah baris tetap agar tinggi panel stabil)."""
+        self.var_nama.set("Detail Lokasi")
+        self.var_detail.set("Pilih satu lokasi pada tabel untuk melihat detail.\n ")
+        self.var_link.set(" ")
+
     def _tampil_detail(self):
         """Menampilkan detail lokasi yang dipilih pada panel bawah."""
         l = self._terpilih()
         if l is None:
-            self.var_nama.set("")
-            self.var_detail.set("Pilih satu lokasi pada tabel untuk melihat detail.")
+            self._isi_detail_kosong()
             return
+        url = l.maps_url
         self.var_nama.set(l.nama)
-        self.var_detail.set(f"Alamat     : {l.alamat}, Kec. {l.kecamatan}\n"
-                            f"Fasilitas  : {l.fasilitas.replace(';', ', ')}\n"
-                            f"Pengisian  : {l.daya_kw} kW, {l.jumlah_port} port\nGoogle Maps: {l.maps_url}")
+        self.var_detail.set(f"Alamat: {l.alamat}, Kec. {l.kecamatan}   |   {l.daya_kw} kW, {l.jumlah_port} port\n"
+                            f"Fasilitas: {l.fasilitas.replace(';', ', ')}")
+        # Tautan ditampilkan ringkas (tetap dapat diklik), tautan penuh dibuka lewat browser
+        self.var_link.set("Google Maps: " + (url if len(url) <= 85 else url[:85] + "..."))
 
     def _terpilih(self):
         """Mengembalikan objek Lokasi yang dipilih di tabel (None bila tidak ada)."""
@@ -278,14 +434,14 @@ class AplikasiSPKLU:
         self.menurun = (not self.menurun) if kolom == self.kolom_urut else False
         self.kolom_urut = kolom
         self.var_urut.set(JUDUL[kolom])
-        self.var_arah.set("Turun (Z-A / besar-kecil)" if self.menurun else "Naik (A-Z / kecil-besar)")
+        self.var_arah.set(ARAH_TURUN if self.menurun else ARAH_NAIK)
         self._tampilkan()
 
     def _ganti_urutan(self, _event=None):
         """Dipanggil saat combobox urutan/arah diubah."""
         balik = {j: k for k, j in JUDUL.items()}
         self.kolom_urut = balik[self.var_urut.get()]
-        self.menurun = self.var_arah.get().startswith("Turun")
+        self.menurun = self.var_arah.get() == ARAH_TURUN
         self._tampilkan()
 
     def reset(self):
@@ -295,13 +451,13 @@ class AplikasiSPKLU:
         self.var_daya.set("Semua")
         self.kolom_urut, self.menurun = "id", False
         self.var_urut.set(JUDUL["id"])
-        self.var_arah.set("Naik (A-Z / kecil-besar)")
+        self.var_arah.set(ARAH_NAIK)
         self._tampilkan()
 
     # ----------------------------------------------------------------- aksi
     def tambah(self):
         """Membuka form tambah lalu menyimpan data baru."""
-        form = FormLokasi(self.root, "Tambah Lokasi SPKLU")
+        form = FormLokasi(self.root, "Tambah Lokasi SPKLU", self.font)
         self.root.wait_window(form)
         if form.hasil:
             try:
@@ -316,7 +472,7 @@ class AplikasiSPKLU:
         if l is None:
             messagebox.showinfo("Ubah", "Pilih lokasi pada tabel terlebih dahulu.")
             return
-        form = FormLokasi(self.root, "Ubah Lokasi SPKLU", awal=l.to_dict())
+        form = FormLokasi(self.root, "Ubah Lokasi SPKLU", self.font, awal=l.to_dict())
         self.root.wait_window(form)
         if form.hasil:
             try:
