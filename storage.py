@@ -8,6 +8,8 @@ from datetime import datetime
 
 from .models import FIELDS, Lokasi
 
+# Data awal (contoh) - dipakai saat file CSV belum ada atau rusak total.
+# CATATAN: data ini contoh/ilustrasi; verifikasi ulang ke sumber resmi (PLN) bila perlu.
 DATA_AWAL = [
     (1, "SPKLU PLN UP3 Tanjung Karang", "Jl. Jenderal Sudirman, Tanjung Karang", "Tanjung Karang Pusat", "Toilet;Musala;Ruang Tunggu", 50, 2),
     (2, "SPKLU Mall Boemi Kedaton", "Jl. Pangeran Antasari, Kedaton", "Kedaton", "Toilet;Musala;Food Court;Parkir Luas", 50, 2),
@@ -31,6 +33,8 @@ class PenyimpananCSV:
     """
 
     def __init__(self, path: str, path_log: str | None = None):
+        """Menyimpan path file data & log; memastikan path tidak kosong."""
+        # assert: path tidak boleh kosong (kesalahan pemrograman, bukan input user)
         assert path, "Path file data tidak boleh kosong"
         self.path = path
         self.path_log = path_log or os.path.splitext(path)[0] + ".log"
@@ -46,6 +50,7 @@ class PenyimpananCSV:
             with open(self.path, "x", newline="", encoding="utf-8") as f:
                 self._tulis(f, data)
         except FileExistsError:
+            # File ternyata sudah ada (rusak) -> timpa dengan mode 'w'
             self.simpan(data)
         return data
 
@@ -82,7 +87,7 @@ class PenyimpananCSV:
         except (KeyError, csv.Error, UnicodeDecodeError):
             self.peringatan.append("File data rusak; dipulihkan dari data awal.")
             return self._buat_awal()
-        hasil.sort(key=lambda l: l.id)  
+        hasil.sort(key=lambda l: l.id)  # syarat binary search: terurut berdasarkan id
         return hasil
 
     def simpan(self, data: list[Lokasi]) -> None:
