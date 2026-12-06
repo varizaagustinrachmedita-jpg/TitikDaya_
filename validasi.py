@@ -3,6 +3,7 @@
 Dipisahkan dari UI & service agar aturan validasi mudah diuji dan dipakai ulang.
 """
 
+# Daftar 20 kecamatan resmi di Kota Bandar Lampung (dipakai sebagai pilihan valid).
 KECAMATAN = [
     "Bumi Waras", "Enggal", "Kedamaian", "Kedaton", "Kemiling",
     "Labuhan Ratu", "Langkapura", "Panjang", "Rajabasa", "Sukabumi",
@@ -12,7 +13,7 @@ KECAMATAN = [
     "Way Halim",
 ]
 
-
+# Field teks yang wajib diisi.
 FIELD_WAJIB = ("nama", "alamat", "kecamatan", "fasilitas")
 
 
@@ -34,18 +35,18 @@ def validasi_lokasi(**data):
             atau angka bukan bilangan bulat positif.
     """
     bersih = {}
-   
+    # 1) Field teks wajib diisi
     for field in FIELD_WAJIB:
         nilai = str(data.get(field, "")).strip()
         if not nilai:
             raise ValidasiError(f"Field '{field}' wajib diisi.")
         bersih[field] = nilai
 
-    
+    # 2) Kecamatan harus ada di daftar resmi
     if bersih["kecamatan"] not in KECAMATAN:
         raise ValidasiError(f"Kecamatan '{bersih['kecamatan']}' tidak dikenal di Bandar Lampung.")
 
-    
+    # 3) Field angka harus bilangan bulat > 0 (tidak boleh negatif / nol)
     for field in ("daya_kw", "jumlah_port"):
         try:
             angka = int(str(data.get(field, "")).strip())
