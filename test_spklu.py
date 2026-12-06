@@ -26,6 +26,7 @@ class TestLokasiService(unittest.TestCase):
     """Menguji pengolahan data, pencarian, dan pengurutan pada LokasiService."""
 
     def setUp(self):
+        """Dijalankan sebelum tiap uji: buat service baru dari data contoh."""
         self.service = LokasiService(data=buat_data())
 
     def test_cari_kata_kunci_nama_dan_kecamatan(self):
@@ -49,7 +50,7 @@ class TestLokasiService(unittest.TestCase):
     def test_merge_sort_stabil(self):
         """Elemen berkunci sama harus mempertahankan urutan semula (stabil)."""
         hasil = [l.id for l in merge_sort(buat_data(), key=lambda l: l.daya_kw)]
-        self.assertEqual(hasil, [2, 3, 1, 4])  
+        self.assertEqual(hasil, [2, 3, 1, 4])  # 50kW: id 1 sebelum id 4
 
     def test_urutkan_kolom_tidak_valid(self):
         """Kolom tak dikenal memicu ValueError."""
@@ -80,13 +81,16 @@ class TestValidasi(unittest.TestCase):
     VALID = dict(nama="X", alamat="Jl. X", kecamatan="Kedaton", fasilitas="Toilet", daya_kw="25", jumlah_port="2")
 
     def test_data_valid_lolos(self):
+        """Data lengkap & benar lolos validasi dan angka dikonversi ke int."""
         self.assertEqual(validasi_lokasi(**self.VALID)["daya_kw"], 25)
 
     def test_field_wajib_kosong(self):
+        """Field wajib yang hanya berisi spasi harus ditolak."""
         with self.assertRaises(ValidasiError):
             validasi_lokasi(**{**self.VALID, "nama": "   "})
 
     def test_angka_negatif_atau_bukan_angka(self):
+        """Daya negatif atau jumlah port non-angka harus ditolak."""
         with self.assertRaises(ValidasiError):
             validasi_lokasi(**{**self.VALID, "daya_kw": "-5"})
         with self.assertRaises(ValidasiError):
@@ -97,10 +101,12 @@ class TestPenyimpanan(unittest.TestCase):
     """Menguji file handling: simpan-muat ulang, file hilang, dan data rusak."""
 
     def setUp(self):
+        """Membuat folder sementara agar uji tidak menyentuh data asli."""
         self.tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.tmp.name, "data.csv")
 
     def tearDown(self):
+        """Menghapus folder sementara setelah tiap uji."""
         self.tmp.cleanup()
 
     def test_file_hilang_dibuat_dari_data_awal(self):
@@ -121,7 +127,7 @@ class TestPenyimpanan(unittest.TestCase):
 
     def test_baris_rusak_dilewati(self):
         """ValueError pada baris corrupt ditangani: baris dilewati, sisanya dimuat."""
-        PenyimpananCSV(self.path).muat()  
+        PenyimpananCSV(self.path).muat()  # buat file awal
         with open(self.path, "a", encoding="utf-8") as f:
             f.write("abc,Rusak,Jl,Kedaton,Toilet,xx,yy\n")
         storage = PenyimpananCSV(self.path)
