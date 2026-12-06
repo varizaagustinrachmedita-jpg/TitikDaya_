@@ -6,6 +6,8 @@ from .models import Lokasi
 from .storage import PenyimpananCSV
 from .validasi import validasi_lokasi
 
+# Peta nama kolom -> fungsi kunci pengurutan (lambda). Teks dibuat huruf kecil
+# agar pengurutan tidak membedakan huruf besar/kecil.
 KOLOM_KUNCI = {
     "id": lambda l: l.id,
     "nama": lambda l: l.nama.lower(),
@@ -62,9 +64,11 @@ class LokasiService:
     """
 
     def __init__(self, storage: PenyimpananCSV | None = None, data: list[Lokasi] | None = None):
+        """Memuat data dari storage (bila ada) atau memakai data yang diberikan, terurut menurut id."""
         self.storage = storage
         self._data: list[Lokasi] = storage.muat() if storage else sorted(data or [], key=lambda l: l.id)
 
+    # ---------------------------------------------------------------- akses data
     @property
     def semua(self) -> list[Lokasi]:
         """Salinan seluruh data (urut berdasarkan id)."""
@@ -76,6 +80,7 @@ class LokasiService:
             self.storage.simpan(self._data)
             self.storage.catat_log(pesan)
 
+    # ------------------------------------------------------------------ SEARCHING
     def cari_id(self, id_lokasi: int) -> Lokasi | None:
         """Binary Search berdasarkan id, O(log n). Data selalu terurut menurut id."""
         kiri, kanan = 0, len(self._data) - 1
@@ -102,9 +107,10 @@ class LokasiService:
         kata = kata.strip().lower()
         if not kata:
             return list(sumber)
+        # any() berhenti pada kolom pertama yang cocok -> tidak ada loop bersarang manual.
         return [l for l in sumber if any(kata in str(getattr(l, k)).lower() for k in kolom)]
 
-
+    # -------------------------------------------------------------------- SORTING
     def urutkan(self, kolom: str, menurun: bool = False, data: list[Lokasi] | None = None) -> list[Lokasi]:
         """Mengurutkan data berdasarkan kolom memakai Merge Sort.
 
@@ -116,6 +122,7 @@ class LokasiService:
         sumber = self._data if data is None else data
         return merge_sort(sumber, key=KOLOM_KUNCI[kolom], reverse=menurun)
 
+    # --------------------------------------------------------- FILTER & AGREGAT
     def filter_lokasi(self, data: list[Lokasi] | None = None, **kriteria) -> list[Lokasi]:
         """Menyaring data dengan kriteria fleksibel (**kwargs).
 
@@ -124,7 +131,7 @@ class LokasiService:
         Kriteria kosong/None diabaikan. Contoh: filter_lokasi(kecamatan="Kedaton", min_daya=50).
         """
         hasil = self._data if data is None else data
-        aturan = {  
+        aturan = {  # tiap aturan = lambda (lokasi, nilai) -> bool
             "kecamatan": lambda l, v: l.kecamatan == v,
             "min_daya": lambda l, v: l.daya_kw >= int(v),
             "min_port": lambda l, v: l.jumlah_port >= int(v),
@@ -152,7 +159,7 @@ class LokasiService:
         sumber = self._data if data is None else data
         return {k: sum(getattr(l, k) for l in sumber) for k in kolom}
 
-    
+    # ----------------------------------------------------------------------- CRUD
     def tambah(self, **data) -> Lokasi:
         """Menambah lokasi baru (divalidasi dulu). Raises ValidasiError bila tidak valid."""
         bersih = validasi_lokasi(**data)
